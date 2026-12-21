@@ -1,0 +1,12 @@
+{
+  "name": "lazer-arena",
+  "version": "1.0.0",
+  "description": "Tarayıcıda oynanan çevrimiçi neon lazer-tag oyunu",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:standalone": "node build-standalone.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
