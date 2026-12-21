@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lazer Arena · Yelek marker'ları</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #05060d; color: #e8ecff; }
+  header { max-width: 900px; margin: 0 auto; padding: 24px 16px 8px; }
+  h1 { margin: 0 0 6px; font-size: 30px; }
+  p { color: #9aa3c7; line-height: 1.55; margin: 6px 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+  select, button { font-size: 16px; padding: 10px 14px; border-radius: 10px; border: 1px solid #2a3360; background: #141a36; color: #fff; }
+  button { cursor: pointer; font-weight: 600; background: linear-gradient(90deg, #ff3b5c, #3bb4ff); border: 0; }
+  a { color: #3bb4ff; }
+  main { max-width: 900px; margin: 0 auto; padding: 0 16px 40px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+  .card { background: #fff; color: #000; border-radius: 12px; padding: 14px; text-align: center; }
+  .card canvas { width: 100%; height: auto; display: block; }
+  .card b { display: block; font-size: 22px; margin-top: 8px; }
+  .card small { color: #555; }
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff; }
+    header { display: none; }
+    main { display: block; padding: 0; }
+    .card { page-break-after: always; break-after: page; border-radius: 0; padding: 0; height: 270mm;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .card canvas { width: 170mm; }
+    .card b { font-size: 40px; margin-top: 10mm; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Yelek marker'ları</h1>
+  <p>Her oyuncu kendi yelek numarasının marker'ını yazdırıp <b>göğsüne</b> takar (yelek, tişört üstüne bant, karton askı). Oyunda aynı numarayı seç. Kamera bu deseni gördüğünde kimi vurduğunu anlar.</p>
+  <p>İpuçları: marker'ı katlamadan, düz ve mat kâğıda bas; etrafındaki beyaz boşluğu kesme. A4'e tam sayfa basılan 17 cm'lik marker birkaç metreden algılanır; uzaklaştıkça algılama zorlaşır. Aydınlık ortamda daha iyi çalışır.</p>
+  <div class="bar">
+    <label>Yazdırılacaklar: <select id="range"></select></label>
+    <button onclick="print()">🖨️ Yazdır</button>
+    <a href="./">← Oyuna dön</a>
+  </div>
+</header>
+<main id="grid"></main>
+<script src="game.js"></script>
+<script>
+{
+  const G = window.LaserGame, sel = document.getElementById('range'), grid = document.getElementById('grid');
+  [['all', '1–16 hepsi'], ['8', '1–8'], ['4', '1–4']].forEach(([v, t]) => sel.add(new Option(t, v)));
+  for (let v = 1; v <= 16; v++) sel.add(new Option('Sadece #' + v, 'n' + v));
+  function render() {
+    const val = sel.value;
+    const list = val === 'all' ? 16 : val[0] === 'n' ? [+val.slice(1)] : +val;
+    const nums = Array.isArray(list) ? list : Array.from({ length: list }, (_, i) => i + 1);
+    grid.innerHTML = '';
+    for (const n of nums) {
+      const card = document.createElement('div'); card.className = 'card';
+      const c = document.createElement('canvas'); c.width = c.height = 900;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 900);
+      G.drawMarker(x, n, 90, 90, 720);
+      const b = document.createElement('b'); b.textContent = 'Yelek #' + n;
+      const s = document.createElement('small'); s.textContent = 'Lazer Arena · AR modu';
+      card.append(c, b, s); grid.append(card);
+    }
+  }
+  sel.onchange = render; render();
+}
+</script>
+</body>
+</html>

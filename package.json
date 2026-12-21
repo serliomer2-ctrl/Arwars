@@ -1,0 +1,11 @@
+{
+  "name": "lazer-arena",
+  "version": "2.0.0",
+  "description": "Tarayıcıda oynanan neon lazer-tag: P2P online arena ve kameralı AR modu (GitHub Pages ile yayınlanır)",
+  "private": true,
+  "scripts": {
+    "dev": "node dev-server.js",
+    "build:standalone": "node build-standalone.js"
+  },
+  "engines": { "node": ">=18" }
+}

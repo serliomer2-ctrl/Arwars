@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#05060d">
+<title>Lazer Arena</title>
+<meta name="description" content="Tarayıcıda oynanan neon lazer-tag: online arena ve kamerayla gerçek dünyada AR modu.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1>LAZER<span>ARENA</span></h1>
+    <p class="tag">Neon lazer-tag · Kırmızı vs Mavi</p>
+    <label>Takma ad<input id="name" maxlength="16" placeholder="Adını yaz" autocomplete="off"></label>
+
+    <section class="online">
+      <h3>Arena <small>ekranda, online</small></h3>
+      <button id="quick" class="primary">⚡ Hızlı Oyun</button>
+      <button id="create">＋ Arena Odası Kur</button>
+    </section>
+
+    <section class="arbox">
+      <h3>AR Modu <small>kamerayla, gerçek dünyada</small></h3>
+      <label>Oyuncular nasıl tanınsın?
+        <select id="idMode">
+          <option value="both">Yüz + kıyafet (önerilen)</option>
+          <option value="face">Sadece yüz</option>
+          <option value="cloth">Sadece kıyafet</option>
+          <option value="marker">Yelek marker'ı</option>
+        </select>
+      </label>
+      <div class="row hidden" id="vestRow">
+        <select id="vest" aria-label="Yelek numaram"></select>
+        <a class="link" href="markers.html" target="_blank">🖨️ Marker'ları yazdır</a>
+      </div>
+      <button id="arCreate" class="ar">📷 AR Odası Kur</button>
+    </section>
+
+    <section class="online">
+      <h3>Odaya katıl <small>arena ya da AR</small></h3>
+      <div class="row"><input id="code" maxlength="4" placeholder="KOD" autocomplete="off"><button id="join">Katıl</button></div>
+    </section>
+
+    <button id="solo">🤖 Botlarla Çevrimdışı</button>
+    <p id="status" class="status"></p>
+    <details class="help">
+      <summary>Nasıl oynanır?</summary>
+      <p><b>Arena:</b> WASD hareket · Fare nişan · Tık/Boşluk ateş · Tab skor tablosu. Telefonda sol parmak hareket, sağ parmak nişan ve ateş (yatay tut). <span class="mir">Camgöbeği</span> duvarlar aynadır, lazer seker. Yeşil artı can verir.</p>
+      <p><b>AR:</b> Biri AR odası kurar, diğerleri kodla katılır. Odaya girince herkes kendini bir kez tanıtır (selfie ile yüz ve kıyafet). Sonra telefonun arka kamerasıyla rakibi nişangâha getir ve ateş et. 4 isabet = elenme, 8 sn sonra geri dönersin. İstersen tanıma için yüz, kıyafet ya da basılı yelek marker'ını tek başına da seçebilirsin.</p>
+      <p>Yüz ve kıyafet bilgisi sadece odadaki oyunculara gider ve hiçbir yere kaydedilmez.</p>
+    </details>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="top">
+    <span class="red" id="sR">0</span>
+    <span id="timer">5:00</span>
+    <span class="blue" id="sB">0</span>
+  </div>
+  <div id="room"></div>
+  <div id="feed"></div>
+  <div id="hpWrap"><div id="hp"></div><span id="hpTxt">100</span></div>
+  <div id="center"></div>
+  <button id="boardBtn" title="Skor tablosu">☰</button>
+  <button id="exitBtn" title="Çık">✕</button>
+  <div id="board" class="hidden"></div>
+  <div id="flash"></div>
+</div>
+
+<div id="ar" class="hidden">
+  <video id="arVideo" playsinline muted autoplay></video>
+  <canvas id="arCv"></canvas>
+  <div id="arFx"></div>
+  <div class="artop">
+    <span class="red" id="arR">0</span><span id="arTime">10:00</span><span class="blue" id="arB">0</span>
+  </div>
+  <div id="arInfo"></div>
+  <div id="arFeed"></div>
+  <div id="arCross"><i></i></div>
+  <div id="arTarget"></div>
+  <div id="arBottom">
+    <div id="arHpWrap"><div id="arHp"></div></div>
+    <div id="arAmmo"></div>
+  </div>
+  <button id="arMenu" title="Ayarlar">☰</button>
+  <button id="arReload" title="Şarjör değiştir">⟳</button>
+  <button id="arFire">ATEŞ</button>
+  <div id="arDead" class="hidden"></div>
+  <div id="arMsg" class="hidden"></div>
+  <div id="arEnroll" class="hidden">
+    <div class="sheet">
+      <h2 id="enTitle">Kendini tanıt</h2>
+      <p id="enText"></p>
+      <p id="enStatus" class="status"></p>
+      <button id="enGo" class="primary">📸 Tara ve kaydet</button>
+      <div class="row">
+        <button id="enFlip">🔄 Kamerayı çevir</button>
+        <button id="enSkip">Şimdilik geç</button>
+      </div>
+    </div>
+  </div>
+  <div id="arPanel" class="hidden">
+    <div class="sheet">
+      <h2>Oda <b id="arCode"></b></h2>
+      <div class="row">
+        <button id="arRed" class="teamBtn red">Kırmızı</button>
+        <button id="arBlue" class="teamBtn blue">Mavi</button>
+      </div>
+      <label>Tanıma yöntemi<select id="arMode"></select><small id="arModeNote"></small></label>
+      <button id="arReenroll">🙂 Kendimi yeniden tanıt</button>
+      <div class="row vestRow" id="arVestRow">
+        <canvas id="arMyMarker" width="120" height="120"></canvas>
+        <div>
+          <label>Yelek numaram<select id="arVest"></select></label>
+          <a class="link" href="markers.html" target="_blank">🖨️ Marker'ları yazdır</a>
+        </div>
+      </div>
+      <table id="arList"></table>
+      <div class="row">
+        <button id="arClose" class="primary">Oyuna dön</button>
+        <button id="arExit">Çık</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/aruco.js"></script>
+<script src="game.js"></script>
+<script src="net.js"></script>
+<script src="ai.js"></script>
+<script src="ar.js"></script>
+<script src="client.js"></script>
+</body>
+</html>
