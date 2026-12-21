@@ -1,4 +1,4 @@
-// Ortak oyun mantığı: hem sunucuda (Node) hem tarayıcıda (çevrimdışı mod) çalışır.
+// Ortak oyun mantığı: odayı kuran tarayıcıda (host) ve çevrimdışı modda çalışır.
 (function (root) {
   'use strict';
 
@@ -409,7 +409,133 @@
     }
   }
 
-  const api = { C, Room, buildMap, resolveCircle, rayRect, traceLaser, angDiff, clamp };
+  // ---------- AR modu: gerçek dünyada, kamerayla oynanan lazer-tag ----------
+  // Her oyuncu göğsüne basılı bir marker (yelek numarası) takar. Kamera marker'ı
+  // nişangâhın üstünde görürse isabet sayılır. Konum yok; sadece can, mermi, skor.
+  const AR = {
+    HP: 100, DMG: 25, CD: 0.25, AMMO: 12, RELOAD: 2, RESPAWN: 8, PROTECT: 3,
+    MATCH: 600, WIN: 25, MAX: 16, END_PAUSE: 10,
+    // yelek numarası (1..16) → ArUco marker id'si (dönmeye karşı güvenli, birbirinden ≥5 bit farklı)
+    IDS: [1, 4, 10, 15, 16, 21, 27, 30, 34, 39, 40, 45, 51, 54, 57, 60],
+  };
+
+  class ARRoom {
+    constructor(code, send) {
+      this.code = code; this.send = send; this.mode = 'ar';
+      this.players = new Map(); this.time = 0; this.nextId = 1;
+      this.score = { red: 0, blue: 0 }; this.events = [];
+      this.phase = 'play'; this.phaseEnd = AR.MATCH;
+      this.rosterDirty = true; this.sendAcc = 0;
+    }
+    humanCount() { return this.players.size; }
+    teamSize(t) { let n = 0; for (const p of this.players.values()) if (p.team === t) n++; return n; }
+    freeVest(want) {
+      const used = new Set([...this.players.values()].map(p => p.vest));
+      if (want >= 1 && want <= AR.MAX && !used.has(want)) return want;
+      for (let v = 1; v <= AR.MAX; v++) if (!used.has(v)) return v;
+      return 0;
+    }
+    addPlayer(name, bot, extra = {}) {
+      const id = this.nextId++;
+      const p = {
+        id, bot: false, name: String(name || 'Oyuncu').replace(/[<>]/g, '').slice(0, 16) || 'Oyuncu',
+        team: extra.team === 'red' || extra.team === 'blue' ? extra.team : (this.teamSize('red') <= this.teamSize('blue') ? 'red' : 'blue'),
+        vest: this.freeVest(+extra.vest), hp: AR.HP, alive: true, respawnAt: 0, protectUntil: this.time + AR.PROTECT,
+        ammo: AR.AMMO, reloadUntil: 0, lastShot: -9, kills: 0, deaths: 0,
+      };
+      this.players.set(id, p);
+      this.rosterDirty = true;
+      this.send(id, { t: 'welcome', id, code: this.code, mode: 'ar', AR });
+      return id;
+    }
+    removePlayer(id) { if (this.players.delete(id)) this.rosterDirty = true; }
+    handleInput(id, m) {
+      const p = this.players.get(id);
+      if (!p || !m) return;
+      const now = this.time;
+      if (m.t === 'team' && (m.team === 'red' || m.team === 'blue') && m.team !== p.team) {
+        p.team = m.team; this.rosterDirty = true;
+      } else if (m.t === 'vest') {
+        const v = +m.vest;
+        if (v >= 1 && v <= AR.MAX && ![...this.players.values()].some(q => q !== p && q.vest === v)) { p.vest = v; this.rosterDirty = true; }
+      } else if (m.t === 'reload') {
+        if (p.alive && p.ammo < AR.AMMO && now >= p.reloadUntil) p.reloadUntil = now + AR.RELOAD;
+      } else if (m.t === 'shot') {
+        if (this.phase !== 'play' || !p.alive || now < p.reloadUntil || p.ammo <= 0 || now - p.lastShot < AR.CD * 0.8) return;
+        p.lastShot = now; p.ammo--;
+        if (p.ammo === 0) p.reloadUntil = now + AR.RELOAD;
+        if (now < p.protectUntil) p.protectUntil = now;
+        this.events.push({ k: 'shot', a: p.id });
+        const v = [...this.players.values()].find(q => q.vest === +m.target);
+        if (!v || v === p || !v.alive || v.team === p.team || now < v.protectUntil) return;
+        v.hp -= AR.DMG;
+        if (v.hp <= 0) {
+          v.hp = 0; v.alive = false; v.deaths++; v.respawnAt = now + AR.RESPAWN;
+          p.kills++; this.score[p.team]++; this.rosterDirty = true;
+          this.events.push({ k: 'kill', a: p.id, v: v.id });
+          if (this.score[p.team] >= AR.WIN) this.endMatch();
+        } else this.events.push({ k: 'hit', a: p.id, v: v.id });
+      }
+    }
+    tick(dt) {
+      this.time += dt;
+      const now = this.time;
+      if (this.phase === 'end') { if (now >= this.phaseEnd) this.reset(); }
+      else {
+        for (const p of this.players.values()) {
+          if (!p.alive && now >= p.respawnAt) this.revive(p);
+          if (p.reloadUntil && now >= p.reloadUntil) { p.reloadUntil = 0; p.ammo = AR.AMMO; }
+        }
+        if (now >= this.phaseEnd) this.endMatch();
+      }
+      this.sendAcc += dt;
+      if (this.sendAcc >= 0.1 || this.events.length || this.rosterDirty) { this.sendAcc = 0; this.broadcast(); }
+    }
+    revive(p) { p.alive = true; p.hp = AR.HP; p.ammo = AR.AMMO; p.reloadUntil = 0; p.protectUntil = this.time + AR.PROTECT; }
+    endMatch() {
+      if (this.phase === 'end') return;
+      this.phase = 'end'; this.phaseEnd = this.time + AR.END_PAUSE;
+      const s = this.score;
+      this.send(null, { t: 'end', winner: s.red > s.blue ? 'red' : s.blue > s.red ? 'blue' : 'draw', score: [s.red, s.blue] });
+    }
+    reset() {
+      this.score = { red: 0, blue: 0 }; this.phase = 'play'; this.phaseEnd = this.time + AR.MATCH;
+      for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; this.revive(p); }
+      this.rosterDirty = true;
+      this.send(null, { t: 'start' });
+    }
+    broadcast() {
+      if (this.rosterDirty) {
+        this.rosterDirty = false;
+        this.send(null, { t: 'roster', list: [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, vest: p.vest, k: p.kills, d: p.deaths })) });
+      }
+      const now = this.time;
+      this.send(null, {
+        t: 'as', tm: Math.round(now * 1000), tl: Math.max(0, Math.ceil(this.phaseEnd - now)), ph: this.phase,
+        sc: [this.score.red, this.score.blue], e: this.events,
+        p: [...this.players.values()].map(p => [p.id, p.hp, p.alive ? 1 : 0, now < p.protectUntil ? 1 : 0, p.ammo,
+          p.reloadUntil > now ? 1 : 0, p.alive ? 0 : Math.ceil(p.respawnAt - now)]),
+      });
+      this.events = [];
+    }
+  }
+
+  // ArUco marker desenini çiz (yazdırma ve ekranda gösterme için). 1 = beyaz hücre.
+  const MARKER_WORDS = [[1, 0, 0, 0, 0], [1, 0, 1, 1, 1], [0, 1, 0, 0, 1], [0, 1, 1, 1, 0]];
+  function markerBits(id) { return [0, 1, 2, 3, 4].map(i => MARKER_WORDS[(id >> (2 * (4 - i))) & 3]); }
+  function drawMarker(ctx, vest, x, y, size) {
+    const bits = markerBits(AR.IDS[vest - 1]), c = size / 7;
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, size, size);
+    ctx.fillStyle = '#fff';
+    const R = Math.round;
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+      if (!bits[i][j]) continue;
+      const x0 = R(x + (j + 1) * c), y0 = R(y + (i + 1) * c);
+      ctx.fillRect(x0, y0, R(x + (j + 2) * c) - x0, R(y + (i + 2) * c) - y0);
+    }
+  }
+
+  const api = { C, Room, AR, ARRoom, markerBits, drawMarker, buildMap, resolveCircle, rayRect, traceLaser, angDiff, clamp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LaserGame = api;
 })(typeof self !== 'undefined' ? self : this);

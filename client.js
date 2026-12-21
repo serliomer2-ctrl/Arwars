@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const cv = $('cv'), ctx = cv.getContext('2d');
   const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-  const offlineOnly = window.LAZER_OFFLINE_ONLY || location.protocol === 'file:';
+  const offlineOnly = !!window.LAZER_OFFLINE_ONLY;
 
   // ---------- Durum ----------
   let net = null, myId = null, walls = [], pickPos = [], pickAct = [];
@@ -38,30 +38,30 @@
   // ---------- Menü ----------
   const nameEl = $('name');
   try { nameEl.value = localStorage.getItem('lazer_name') || ''; } catch { }
+  const vestEl = $('vest');
+  for (let v = 1; v <= 16; v++) vestEl.add(new Option('Yelek #' + v, v));
+  try { vestEl.value = localStorage.getItem('lazer_vest') || '1'; } catch { }
+  vestEl.onchange = () => { try { localStorage.setItem('lazer_vest', vestEl.value); } catch { } };
   if (offlineOnly) {
-    document.querySelector('.online').classList.add('hidden');
-    $('status').textContent = 'Çevrimiçi oyun için sunucuyu çalıştır (npm start). Şimdilik botlara karşı oyna!';
+    document.querySelectorAll('.online, .arbox').forEach(e => e.classList.add('hidden'));
+    $('status').textContent = 'Bu önizlemede sadece botlara karşı oynanır. Online ve AR modları için oyunu GitHub Pages adresinden aç.';
   }
   const getName = () => { const n = nameEl.value.trim() || 'Oyuncu' + Math.floor(Math.random() * 900 + 100); try { localStorage.setItem('lazer_name', n); } catch { } return n; };
-  $('quick').onclick = () => connectOnline('quick');
-  $('create').onclick = () => connectOnline('create');
-  $('join').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c.length !== 4) return setStatus('4 haneli oda kodunu gir.'); connectOnline('join', c); };
+  const getCode = () => { const c = $('code').value.trim().toUpperCase(); if (c.length !== 4) { setStatus('4 haneli oda kodunu gir.'); return null; } return c; };
+  const arenaRoom = (code, send) => new G.Room(code, send);
+  const arRoom = (code, send) => new G.ARRoom(code, send);
+  const common = () => ({ name: getName(), onMsg: (m) => { try { onMsg(m); } catch (err) { console.error(err); } }, onFail: (r) => leave(r.msg), onClose: (msg) => leave(msg) });
+  function go(make) { if (net) return; if (!window.Peer) return setStatus('Ağ kütüphanesi yüklenemedi.'); audio(); setStatus('Bağlanılıyor…'); net = make(); }
+  $('quick').onclick = () => go(() => Net.quick({ ...common(), makeRoom: arenaRoom }));
+  $('create').onclick = () => go(() => Net.host({ ...common(), makeRoom: arenaRoom }));
+  $('join').onclick = () => { const code = getCode(); if (code) go(() => Net.join({ ...common(), code, extra: { vest: +vestEl.value } })); };
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
+  $('arCreate').onclick = () => go(() => Net.host({ ...common(), makeRoom: arRoom, extra: { vest: +vestEl.value }, maxHumans: 16 }));
   $('solo').onclick = startOffline;
   $('exitBtn').onclick = () => leave('');
   $('boardBtn').onclick = () => { showBoard = !showBoard; };
   function setStatus(s) { $('status').textContent = s; }
-
-  function connectOnline(mode, code) {
-    audio();
-    setStatus('Bağlanılıyor…');
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    let opened = false;
-    ws.onopen = () => { opened = true; ws.send(JSON.stringify({ t: 'join', mode, code, name: getName() })); };
-    ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
-    ws.onclose = () => { if (net && net.ws === ws) leave(opened ? 'Bağlantı koptu.' : 'Sunucuya bağlanılamadı.'); };
-    net = { ws, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => ws.close() };
-  }
+  let arActive = false;
 
   function startOffline() {
     audio();
@@ -69,14 +69,15 @@
     const room = new G.Room('SOLO', (to, msg) => {
       if (to === null || to === humanId || msg.t === 'welcome') onMsg(msg);
     });
-    humanId = room.addPlayer(getName(), false);
     const iv = setInterval(() => room.tick(1 / C.TICK), 1000 / C.TICK);
     net = { send: (m) => room.handleInput(humanId, m), close: () => clearInterval(iv) };
+    humanId = room.addPlayer(getName(), false);
   }
 
   function leave(msg) {
     const n = net; net = null;
     if (n) n.close();
+    if (arActive) { arActive = false; window.ARMode.stop(); }
     inGame = false; myId = null; snaps = []; fx = []; parts = []; roster.clear(); clockOff = null; endInfo = null;
     $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
     setStatus(msg || '');
@@ -84,12 +85,20 @@
 
   // ---------- Ağ mesajları ----------
   function onMsg(m) {
+    if (!net) return;
+    if (m.t === 'welcome' && m.mode === 'ar') {
+      arActive = true;
+      $('menu').classList.add('hidden');
+      return window.ARMode.start({ welcome: m, net, leave, sfx, audio });
+    }
+    if (arActive) return window.ARMode.onMsg(m);
     switch (m.t) {
       case 'welcome':
+        setStatus('');
         myId = m.id; walls = m.walls; C = m.C; pickPos = m.pickups; pickAct = pickPos.map(() => 1);
         me.sp = -1; inGame = true; phase = 'play'; endInfo = null;
         $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
-        $('room').innerHTML = m.code === 'SOLO' ? 'Çevrimdışı · botlara karşı' : 'Oda kodu: <b>' + m.code + '</b> · arkadaşlarına gönder';
+        $('room').innerHTML = m.code === 'SOLO' ? 'Çevrimdışı · botlara karşı' : m.code.startsWith('PUB') ? 'Herkese açık oda' : 'Oda kodu: <b>' + m.code + '</b> · arkadaşlarına gönder';
         flashCenter('Maç başladı!', 'Rakip takımı lazerle vur', 1800);
         break;
       case 'error':
