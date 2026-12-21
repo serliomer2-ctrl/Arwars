@@ -25,11 +25,19 @@
 
     <section class="arbox">
       <h3>AR Modu <small>kamerayla, gerçek dünyada</small></h3>
-      <div class="row">
+      <label>Oyuncular nasıl tanınsın?
+        <select id="idMode">
+          <option value="both">Yüz + kıyafet (önerilen)</option>
+          <option value="face">Sadece yüz</option>
+          <option value="cloth">Sadece kıyafet</option>
+          <option value="marker">Yelek marker'ı</option>
+        </select>
+      </label>
+      <div class="row hidden" id="vestRow">
         <select id="vest" aria-label="Yelek numaram"></select>
-        <button id="arCreate" class="ar">📷 AR Odası Kur</button>
+        <a class="link" href="markers.html" target="_blank">🖨️ Marker'ları yazdır</a>
       </div>
-      <a class="link" href="markers.html" target="_blank">🖨️ Yelek marker'larını yazdır</a>
+      <button id="arCreate" class="ar">📷 AR Odası Kur</button>
     </section>
 
     <section class="online">
@@ -42,7 +50,8 @@
     <details class="help">
       <summary>Nasıl oynanır?</summary>
       <p><b>Arena:</b> WASD hareket · Fare nişan · Tık/Boşluk ateş · Tab skor tablosu. Telefonda sol parmak hareket, sağ parmak nişan ve ateş (yatay tut). <span class="mir">Camgöbeği</span> duvarlar aynadır, lazer seker. Yeşil artı can verir.</p>
-      <p><b>AR:</b> Herkes kendi yelek numarasının marker'ını yazdırıp göğsüne takar. Biri AR odası kurar, diğerleri kodla katılır. Telefonun arka kamerasıyla rakibin marker'ını nişangâha getir ve ateş et. 4 isabet = elenme, 8 sn sonra geri dönersin.</p>
+      <p><b>AR:</b> Biri AR odası kurar, diğerleri kodla katılır. Odaya girince herkes kendini bir kez tanıtır (selfie ile yüz ve kıyafet). Sonra telefonun arka kamerasıyla rakibi nişangâha getir ve ateş et. 4 isabet = elenme, 8 sn sonra geri dönersin. İstersen tanıma için yüz, kıyafet ya da basılı yelek marker'ını tek başına da seçebilirsin.</p>
+      <p>Yüz ve kıyafet bilgisi sadece odadaki oyunculara gider ve hiçbir yere kaydedilmez.</p>
     </details>
   </div>
 </div>
@@ -83,6 +92,18 @@
   <button id="arFire">ATEŞ</button>
   <div id="arDead" class="hidden"></div>
   <div id="arMsg" class="hidden"></div>
+  <div id="arEnroll" class="hidden">
+    <div class="sheet">
+      <h2 id="enTitle">Kendini tanıt</h2>
+      <p id="enText"></p>
+      <p id="enStatus" class="status"></p>
+      <button id="enGo" class="primary">📸 Tara ve kaydet</button>
+      <div class="row">
+        <button id="enFlip">🔄 Kamerayı çevir</button>
+        <button id="enSkip">Şimdilik geç</button>
+      </div>
+    </div>
+  </div>
   <div id="arPanel" class="hidden">
     <div class="sheet">
       <h2>Oda <b id="arCode"></b></h2>
@@ -90,7 +111,9 @@
         <button id="arRed" class="teamBtn red">Kırmızı</button>
         <button id="arBlue" class="teamBtn blue">Mavi</button>
       </div>
-      <div class="row vestRow">
+      <label>Tanıma yöntemi<select id="arMode"></select><small id="arModeNote"></small></label>
+      <button id="arReenroll">🙂 Kendimi yeniden tanıt</button>
+      <div class="row vestRow" id="arVestRow">
         <canvas id="arMyMarker" width="120" height="120"></canvas>
         <div>
           <label>Yelek numaram<select id="arVest"></select></label>
@@ -110,6 +133,7 @@
 <script src="vendor/aruco.js"></script>
 <script src="game.js"></script>
 <script src="net.js"></script>
+<script src="ai.js"></script>
 <script src="ar.js"></script>
 <script src="client.js"></script>
 </body>

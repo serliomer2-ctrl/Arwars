@@ -131,3 +131,14 @@ button.ar { flex: 1; background: linear-gradient(90deg, #2ff3e0, #3bb4ff); borde
 #arList th { text-align: left; color: #8189ad; font-size: 12px; font-weight: 600; }
 #arList td, #arList th { padding: 4px 6px; }
 #arList tr.me td { background: rgba(255,255,255,.07); }
+#arVideo.mirror { transform: scaleX(-1); }
+#arEnroll { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 12px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+#arEnroll .sheet { width: min(420px, 100%); background: rgba(13,16,34,.92); border: 1px solid #2a3360; border-radius: 16px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 10px; }
+#arEnroll h2 { margin: 0; font-size: 18px; }
+#arEnroll p { margin: 0; font-size: 14px; color: #c6ccec; line-height: 1.5; }
+#arEnroll .row > * { flex: 1; }
+#arEnroll button:disabled { opacity: .5; }
+#arPanel label small { color: #8189ad; font-size: 12px; }
+#arPanel select:disabled { opacity: .6; }

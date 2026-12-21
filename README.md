@@ -24,19 +24,30 @@ Kamera sadece HTTPS'te çalışır; GitHub Pages zaten HTTPS'tir.
 - **Telefon:** sol parmak hareket, sağ parmak nişan ve ateş (yatay tut)
 
 ## AR modu
-1. **Marker'ları yazdır:** menüdeki *Yelek marker'larını yazdır* bağlantısı (`markers.html`). Her A4 sayfaya bir marker basılır.
-2. Herkes kendi numarasının marker'ını **göğsüne** takar ve menüde aynı yelek numarasını seçer.
-3. Bir kişi **AR Odası Kur**'a basar, diğerleri kodla **Katıl**'a basar. Ayarlar menüsünden (☰) takım ve yelek değiştirilebilir.
-4. Rakibin marker'ı nişangâha gelince nişangâh kırmızı olur, **ATEŞ** ile vur.
+Telefonun arka kamerasıyla gerçek dünyada oynanır. Odayı kuran kişi oyuncuların **nasıl tanınacağını** seçer (oyun sırasında ☰ menüsünden değiştirebilir):
+
+| Yöntem | Nasıl çalışır | İyi yanı | Zayıf yanı |
+|---|---|---|---|
+| **Yüz + kıyafet** (önerilen) | Önce yüze bakar, yüz görünmüyorsa kıyafet rengine | En esnek yöntem | İki model birden yüklenir (≈11 MB) |
+| **Sadece yüz** | Selfie ile kaydedilen yüzle karşılaştırır | Ekipman gerekmez | Arkası dönük kişi vurulamaz, menzil kısa |
+| **Sadece kıyafet** | Kaydedilen tişört renkleriyle karşılaştırır | Arkadan da çalışır | Aynı renk giyinenler karıştırılabilir |
+| **Yelek marker'ı** | Göğse takılan basılı desen | En güvenilir, en hafif | Yazıcı gerekir (`markers.html`) |
+
+1. Bir kişi **AR Odası Kur**'a basar, diğerleri kodla **Katıl**'a basar.
+2. Odaya giren herkes **kendini bir kez tanıtır**: telefonu kolunu uzatarak tutar ve *Tara ve kaydet*'e basar. Yüzü ve tişörtünün üst kısmı görünmeli. Kıyafeti daha iyi kaydetmek için bir arkadaş arka kamerayla da çekebilir.
+3. Rakip nişangâhın üstüne gelince adı görünür ve nişangâh kırmızı olur. **ATEŞ** ile vur.
    - 4 isabet = elenme, 8 sn sonra geri dönersin (3 sn koruma).
    - Şarjörde 12 atış var. Değiştirmek için ⟳ ya da R tuşu.
    - Maç 10 dakika ya da 25 skor.
 
-İpuçları: aydınlık ortamda oynayın. Marker'lar düz durmalı ve etraflarındaki beyaz kenar kesilmemeli. Kamera marker'ı ne kadar büyük görürse o kadar uzaktan algılar.
+İpuçları: aydınlık ortamda oynayın. Kıyafet modunda takım arkadaşlarının birbirinden farklı renkler giymesi tanımayı kolaylaştırır.
+
+**Gizlilik:** yüz ve kıyafet bilgisi sayısal bir iz olarak sadece odadaki oyuncuların telefonlarına gider. Fotoğraf gönderilmez ve hiçbir yere kaydedilmez. Tanıma tamamen telefonda çalışır.
 
 ## Bilinmesi gerekenler
 - Odayı kuran oyuncu çıkarsa oda kapanır. Oda kuran telefonda oyunu açık tutun (sekme arka plana alınırsa oyun yavaşlar).
 - Eşleşme için PeerJS'in ücretsiz genel sunucusu kullanılır. Bazı şirket/okul ağları WebRTC'yi engelleyebilir.
+- Yüz ve kıyafet tanıma ilk açılışta yapay zekâ modellerini indirir (en fazla ≈11 MB, sonra tarayıcı önbelleğinden gelir). Eski telefonlarda tanıma yavaş olabilir; o durumda "Yelek marker'ı" yöntemi daha akıcıdır.
 
 ## Yerelde deneme
 ```bash
@@ -51,6 +62,8 @@ Sonra `http://localhost:8080` adresini aç. Kendi PeerJS sunucunla test etmek i�
 - `game.js`: oyun kuralları, fizik, lazer sekmesi, bot yapay zekâsı, AR odası kuralları, marker çizimi
 - `net.js`: P2P bağlantı (oda kurma, katılma, hızlı oyun)
 - `client.js`: arena istemcisi (çizim, kontroller)
-- `ar.js`: AR modu (kamera, marker tespiti, nişan, ateş)
+- `ar.js`: AR modu (kamera, kayıt ekranı, nişan, ateş)
+- `ai.js`: yapay zekâ ile oyuncu tanıma (yüz izi, kişi tespiti, kıyafet renk izi)
+- `models/`: yüz tanıma (face-api) ve kişi tespiti (COCO-SSD, 8 bit sıkıştırılmış) modelleri
 - `markers.html`: yazdırılabilir yelek marker'ları
-- `vendor/`: PeerJS 1.5.5 (MIT) ve js-aruco 0.1.0 (MIT)
+- `vendor/`: PeerJS 1.5.5 (MIT), js-aruco 0.1.0 (MIT), face-api 1.7.15 (MIT), COCO-SSD 2.2.3 (Apache-2.0)

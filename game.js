@@ -415,13 +415,18 @@
   const AR = {
     HP: 100, DMG: 25, CD: 0.25, AMMO: 12, RELOAD: 2, RESPAWN: 8, PROTECT: 3,
     MATCH: 600, WIN: 25, MAX: 16, END_PAUSE: 10,
+    // tanıma yöntemi: yüz + kıyafet, sadece yüz, sadece kıyafet ya da yelek marker'ı
+    MODES: ['both', 'face', 'cloth', 'marker'],
+    FACE_LEN: 128, CLOTH_LEN: 15,
     // yelek numarası (1..16) → ArUco marker id'si (dönmeye karşı güvenli, birbirinden ≥5 bit farklı)
     IDS: [1, 4, 10, 15, 16, 21, 27, 30, 34, 39, 40, 45, 51, 54, 57, 60],
   };
 
   class ARRoom {
-    constructor(code, send) {
+    constructor(code, send, opts = {}) {
       this.code = code; this.send = send; this.mode = 'ar';
+      this.idMode = AR.MODES.includes(opts.idMode) ? opts.idMode : 'both';
+      this.hostId = null; this.idsDirty = false;
       this.players = new Map(); this.time = 0; this.nextId = 1;
       this.score = { red: 0, blue: 0 }; this.events = [];
       this.phase = 'play'; this.phaseEnd = AR.MATCH;
@@ -441,14 +446,15 @@
         id, bot: false, name: String(name || 'Oyuncu').replace(/[<>]/g, '').slice(0, 16) || 'Oyuncu',
         team: extra.team === 'red' || extra.team === 'blue' ? extra.team : (this.teamSize('red') <= this.teamSize('blue') ? 'red' : 'blue'),
         vest: this.freeVest(+extra.vest), hp: AR.HP, alive: true, respawnAt: 0, protectUntil: this.time + AR.PROTECT,
-        ammo: AR.AMMO, reloadUntil: 0, lastShot: -9, kills: 0, deaths: 0,
+        ammo: AR.AMMO, reloadUntil: 0, lastShot: -9, kills: 0, deaths: 0, face: null, cloth: null,
       };
+      if (this.hostId === null) this.hostId = id;
       this.players.set(id, p);
-      this.rosterDirty = true;
-      this.send(id, { t: 'welcome', id, code: this.code, mode: 'ar', AR });
+      this.rosterDirty = true; this.idsDirty = true;
+      this.send(id, { t: 'welcome', id, code: this.code, mode: 'ar', idMode: this.idMode, host: id === this.hostId, AR });
       return id;
     }
-    removePlayer(id) { if (this.players.delete(id)) this.rosterDirty = true; }
+    removePlayer(id) { if (this.players.delete(id)) { this.rosterDirty = true; this.idsDirty = true; } }
     handleInput(id, m) {
       const p = this.players.get(id);
       if (!p || !m) return;
@@ -458,6 +464,14 @@
       } else if (m.t === 'vest') {
         const v = +m.vest;
         if (v >= 1 && v <= AR.MAX && ![...this.players.values()].some(q => q !== p && q.vest === v)) { p.vest = v; this.rosterDirty = true; }
+      } else if (m.t === 'ident') {
+        // yüz izi (128 sayı) ve kıyafet renk dağılımı; sadece bu odadaki oyunculara gider
+        const ok = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
+        if (m.face === null || ok(m.face, AR.FACE_LEN)) p.face = m.face && m.face.map(v => Math.round(v * 1000) / 1000);
+        if (m.cloth === null || ok(m.cloth, AR.CLOTH_LEN)) p.cloth = m.cloth && m.cloth.map(v => Math.round(v * 1000) / 1000);
+        this.idsDirty = true; this.rosterDirty = true;
+      } else if (m.t === 'idmode') {
+        if (id === this.hostId && AR.MODES.includes(m.idMode)) { this.idMode = m.idMode; this.rosterDirty = true; }
       } else if (m.t === 'reload') {
         if (p.alive && p.ammo < AR.AMMO && now >= p.reloadUntil) p.reloadUntil = now + AR.RELOAD;
       } else if (m.t === 'shot') {
@@ -466,7 +480,9 @@
         if (p.ammo === 0) p.reloadUntil = now + AR.RELOAD;
         if (now < p.protectUntil) p.protectUntil = now;
         this.events.push({ k: 'shot', a: p.id });
-        const v = [...this.players.values()].find(q => q.vest === +m.target);
+        const v = this.idMode === 'marker'
+          ? [...this.players.values()].find(q => q.vest === +m.target)
+          : this.players.get(+m.tid);
         if (!v || v === p || !v.alive || v.team === p.team || now < v.protectUntil) return;
         v.hp -= AR.DMG;
         if (v.hp <= 0) {
@@ -507,7 +523,14 @@
     broadcast() {
       if (this.rosterDirty) {
         this.rosterDirty = false;
-        this.send(null, { t: 'roster', list: [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, vest: p.vest, k: p.kills, d: p.deaths })) });
+        this.send(null, {
+          t: 'roster', idMode: this.idMode, host: this.hostId,
+          list: [...this.players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, vest: p.vest, k: p.kills, d: p.deaths, rf: !!p.face, rc: !!p.cloth })),
+        });
+      }
+      if (this.idsDirty) {
+        this.idsDirty = false;
+        this.send(null, { t: 'ids', list: [...this.players.values()].map(p => ({ id: p.id, face: p.face, cloth: p.cloth })) });
       }
       const now = this.time;
       this.send(null, {

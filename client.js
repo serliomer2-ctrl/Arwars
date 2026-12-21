@@ -42,6 +42,11 @@
   for (let v = 1; v <= 16; v++) vestEl.add(new Option('Yelek #' + v, v));
   try { vestEl.value = localStorage.getItem('lazer_vest') || '1'; } catch { }
   vestEl.onchange = () => { try { localStorage.setItem('lazer_vest', vestEl.value); } catch { } };
+  const idModeEl = $('idMode');
+  try { idModeEl.value = localStorage.getItem('lazer_idmode') || 'both'; } catch { }
+  const syncVest = () => $('vestRow').classList.toggle('hidden', idModeEl.value !== 'marker');
+  idModeEl.onchange = () => { syncVest(); try { localStorage.setItem('lazer_idmode', idModeEl.value); } catch { } };
+  syncVest();
   if (offlineOnly) {
     document.querySelectorAll('.online, .arbox').forEach(e => e.classList.add('hidden'));
     $('status').textContent = 'Bu önizlemede sadece botlara karşı oynanır. Online ve AR modları için oyunu GitHub Pages adresinden aç.';
@@ -49,7 +54,7 @@
   const getName = () => { const n = nameEl.value.trim() || 'Oyuncu' + Math.floor(Math.random() * 900 + 100); try { localStorage.setItem('lazer_name', n); } catch { } return n; };
   const getCode = () => { const c = $('code').value.trim().toUpperCase(); if (c.length !== 4) { setStatus('4 haneli oda kodunu gir.'); return null; } return c; };
   const arenaRoom = (code, send) => new G.Room(code, send);
-  const arRoom = (code, send) => new G.ARRoom(code, send);
+  const arRoom = (code, send) => new G.ARRoom(code, send, { idMode: $('idMode').value });
   const common = () => ({ name: getName(), onMsg: (m) => { try { onMsg(m); } catch (err) { console.error(err); } }, onFail: (r) => leave(r.msg), onClose: (msg) => leave(msg) });
   function go(make) { if (net) return; if (!window.Peer) return setStatus('Ağ kütüphanesi yüklenemedi.'); audio(); setStatus('Bağlanılıyor…'); net = make(); }
   $('quick').onclick = () => go(() => Net.quick({ ...common(), makeRoom: arenaRoom }));
